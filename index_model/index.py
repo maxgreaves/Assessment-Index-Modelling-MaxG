@@ -46,7 +46,13 @@ class IndexModel:
         prices = prices[prices.index.dayofweek < 5]  # business days are Mon-Fri
 
         self.prices = prices.astype(float)
-        self.index_levels: pd.Series | None = None
+        self._index_levels: pd.Series | None = None
+
+    @property
+    def index_levels(self) -> pd.Series:
+        if self._index_levels is None:
+            raise RuntimeError("Call calc_index_level() before accessing index_levels.")
+        return self._index_levels
 
     def calc_index_level(self, start_date: dt.date, end_date: dt.date) -> None:
         """Calculate index levels for every business day in the window."""
@@ -90,17 +96,15 @@ class IndexModel:
 
                 # Set on this close, so it only moves the level from the next
                 # business day onwards.
-                weights = pd.Series(weights, index=constituents)
-                shares = weights * level / self.prices.loc[date, constituents]
+                weight_series = pd.Series(weights, index=constituents)
+                shares = weight_series * level / self.prices.loc[date, constituents]
 
-        self.index_levels = pd.Series(levels, name="index_level").sort_index()
-        self.index_levels.index.name = "Date"
+        index_levels = pd.Series(levels, name="index_level").sort_index()
+        index_levels.index.name = "Date"
+        self._index_levels = index_levels
 
     def export_values(self, file_name: str) -> None:
         """Write the calculated levels to CSV at full precision."""
-        if self.index_levels is None:
-            raise RuntimeError("Call calc_index_level() before export_values().")
-
         output = self.index_levels.reset_index()
         output["Date"] = output["Date"].dt.strftime(date_format)
         Path(file_name).parent.mkdir(parents=True, exist_ok=True)
